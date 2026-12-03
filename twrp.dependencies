@@ -18,5 +18,12 @@
     "repository": "a9y18qlte-open/android_kernel_samsung_a9y18qlte",
     "target_path": "kernel/samsung/a9y18qlte",
     "branch": "lineage-23.2"
+  },
+
+  {
+    "remote": "github",
+    "repository": "phhusson/vendor_lptools",
+    "target_path": "external/lptools",
+    "branch": "master"
   }
 ]
