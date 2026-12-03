@@ -17,6 +17,5 @@ cc_binary {
     cflags: ["-Wall", "-Werror"],
     static_executable: true,
     stl: "none",
-    system_shared_libs: [],
     recovery_available: true,
 }
