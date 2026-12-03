@@ -29,6 +29,11 @@ PRODUCT_PACKAGES += \
         fastbootd \
         android.hardware.fastboot@1.1-impl-mock
 
+# Retrofit dynamic partitions
+PRODUCT_PACKAGES += lpmap
+TWRP_REQUIRED_MODULES += lpmap
+RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/lpmap
+
 # Crypto
 TW_INCLUDE_CRYPTO := true
 BOARD_USES_QCOM_FBE_DECRYPTION := true

@@ -1,0 +1,26 @@
+#!/system/bin/sh
+exec >/dev/retrofit.log 2>&1
+BN=/dev/block/bootdevice/by-name
+i=0
+while [ ! -e $BN/system ] && [ $i -lt 50 ]; do
+    sleep 0.2
+    i=$((i + 1))
+done
+/system/bin/lpmap $BN/system $BN
+rc=$?
+echo "lpmap rc=$rc"
+case $rc in
+    0)
+        cp /system/etc/twrp.fstab.dynamic /system/etc/twrp.fstab
+        setprop ro.boot.retrofit_dynamic 1
+        setprop fastbootd.writable boot,recovery,userdata,cache,vbmeta
+        ;;
+    2)
+        setprop ro.boot.retrofit_dynamic 0
+        ;;
+    *)
+        setprop ro.boot.retrofit_dynamic error
+        setprop fastbootd.writable boot,recovery,userdata,cache,vbmeta
+        ;;
+esac
+echo "<6>retrofit-setup: lpmap rc=$rc" > /dev/kmsg
