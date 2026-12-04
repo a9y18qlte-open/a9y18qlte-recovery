@@ -10,13 +10,3 @@ cc_library_static {
     include_dirs: ["system/core/init"],
     recovery_available: true,
 }
-
-cc_binary {
-    name: "lpmap",
-    srcs: ["lpmap.c"],
-    cflags: ["-Wall", "-Werror"],
-    static_executable: true,
-    stl: "none",
-    static_libs: ["libc"],
-    recovery_available: true,
-}

@@ -37,8 +37,6 @@ OF_DEFAULT_KEYMASTER_VERSION := 3.0
 # battery
 OF_USE_LEGACY_BATTERY_SERVICES := 1
 
-# lptools (lpdump, lpmake and friends)
-OF_ENABLE_LPTOOLS := 1
 
 # maintainer
 OF_MAINTAINER := James Nguyen

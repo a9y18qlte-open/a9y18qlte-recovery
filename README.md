@@ -17,4 +17,4 @@ The recovery works with both layouts and picks one at boot.
 
 In retrofit mode `/system_image`, `/vendor_image` and `/product_image` write to the logical devices, so a GSI or ROM image is never written over the metadata. An image larger than the logical partition is refused. The three physical partitions are available as `/super_system`, `/super_vendor` and `/super_odm` for flashing a retrofit image set (`lpmake --super-name system`, one image per block device).
 
-`lpmap [-n] <metadata-device> <by-name-dir>` prints the dm tables without mapping with `-n`, and `lpmap -u` removes the mappings.
+`lpmap` is a prebuilt static arm64 binary in `recovery/root/system/bin`, built from `tools/lpmap.c` against the 12.1 static libc, so the OrangeFox tree does not have to build it. `lpmap [-n] <metadata-device> <by-name-dir>` prints the dm tables without mapping with `-n`, and `lpmap -u` removes the mappings.
