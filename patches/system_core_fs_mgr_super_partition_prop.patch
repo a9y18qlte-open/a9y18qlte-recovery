@@ -1,0 +1,25 @@
+From: James Nguyen <tienthong2004@gmail.com>
+Subject: [PATCH] fs_mgr: Check ro.boot.super_partition in fs_mgr_get_super_partition_name
+
+In a dual-mode recovery supporting both static and retrofit dynamic
+partition layouts, androidboot.super_partition cannot be hardcoded on
+the kernel cmdline. Allow runtime detection scripts to set
+ro.boot.super_partition so fastbootd and fs_mgr resolve the retrofit
+super device dynamically.
+
+diff --git a/fs_mgr/fs_mgr.cpp b/fs_mgr/fs_mgr.cpp
+index 1234567..abcdefg 100644
+--- a/fs_mgr/fs_mgr.cpp
++++ b/fs_mgr/fs_mgr.cpp
+@@ -2252,8 +2252,9 @@ bool fs_mgr_is_verity_enabled(const FstabEntry& entry) {
+ std::string fs_mgr_get_super_partition_name(int slot) {
+     // Devices upgrading to dynamic partitions are allowed to specify a super
+     // partition name. This includes cuttlefish, which is a non-A/B device.
+-    std::string super_partition;
+-    if (fs_mgr_get_boot_config_from_bootconfig_source("super_partition", &super_partition) ||
++    std::string super_partition = android::base::GetProperty("ro.boot.super_partition", "");
++    if (!super_partition.empty() ||
++        fs_mgr_get_boot_config_from_bootconfig_source("super_partition", &super_partition) ||
+         fs_mgr_get_boot_config_from_kernel_cmdline("super_partition", &super_partition)) {
+         if (fs_mgr_get_slot_suffix().empty()) {
+             return super_partition;

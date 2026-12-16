@@ -12,8 +12,11 @@ echo "lpmap rc=$rc"
 case $rc in
     0)
         cp /system/etc/twrp.fstab.dynamic /system/etc/twrp.fstab
+        setprop ro.boot.dynamic_partitions true
+        setprop ro.boot.dynamic_partitions_retrofit true
+        setprop ro.boot.super_partition system
         setprop ro.boot.retrofit_dynamic 1
-        setprop fastbootd.writable boot,recovery,userdata,cache,vbmeta
+        setprop fastbootd.writable boot,recovery,system,vendor,product,userdata,cache,vbmeta
         ;;
     2)
         setprop ro.boot.retrofit_dynamic 0

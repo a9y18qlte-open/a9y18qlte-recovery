@@ -109,8 +109,16 @@ on property:sys.usb.ffs.ready=1 && property:sys.usb.config=sideload
     setprop sys.usb.state ${sys.usb.config}
 
 on property:sys.usb.config=fastboot
+    exec_start retrofit_unmap
     start health-hal-2-1
     start fastbootd
+
+service retrofit_unmap /system/bin/sh -c "umount /system_root /system /vendor /product 2>/dev/null; /system/bin/lpmap -u /dev/block/bootdevice/by-name/system /dev/block/bootdevice/by-name 2>/dev/null; true"
+    disabled
+    oneshot
+    user root
+    group root
+    seclabel u:r:recovery:s0
 
 on property:sys.usb.ffs.ready=1 && property:sys.usb.config=fastboot
     write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "fastboot"
