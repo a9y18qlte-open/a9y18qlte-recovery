@@ -9,14 +9,18 @@ done
 /system/bin/lpmap $BN/system $BN
 rc=$?
 echo "lpmap rc=$rc"
+setprop ro.boot.super_partition system
 case $rc in
     0)
         cp /system/etc/twrp.fstab.dynamic /system/etc/twrp.fstab
         setprop ro.boot.dynamic_partitions true
         setprop ro.boot.dynamic_partitions_retrofit true
-        setprop ro.boot.super_partition system
         setprop ro.boot.retrofit_dynamic 1
-        setprop fastbootd.writable boot,recovery,system,vendor,product,userdata,cache,vbmeta
+        writable="boot,recovery,userdata,cache,vbmeta"
+        for p in $(/system/bin/lpmap -n $BN/system $BN | grep -E '^(system|vendor|product|system_ext|odm)$'); do
+            writable="$writable,$p"
+        done
+        setprop fastbootd.writable "$writable"
         ;;
     2)
         setprop ro.boot.retrofit_dynamic 0
