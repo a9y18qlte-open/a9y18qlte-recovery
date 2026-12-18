@@ -1,0 +1,98 @@
+From 7eb85d870593bf4ce140ba19880b76d91b8cbfdd Mon Sep 17 00:00:00 2001
+From: James Nguyen <tienthong2004@gmail.com>
+Date: Fri, 18 Dec 2026 21:45:26 +0700
+Subject: [PATCH 3/3] fastbootd: Report the live retrofit layout and add oem
+ retrofit-disable
+
+getvar dynamic-partition reads the LP metadata on the super partition
+instead of a property set at boot, so it follows a switch made with
+update-super. oem retrofit-disable erases the LP metadata to go back to
+the static layout.
+---
+ fastboot/device/commands.cpp  | 34 ++++++++++++++++++++++++++++++++++
+ fastboot/device/variables.cpp |  2 +-
+ 2 files changed, 35 insertions(+), 1 deletion(-)
+
+diff --git a/fastboot/device/commands.cpp b/fastboot/device/commands.cpp
+index 1f1fe15..0aa21f1 100644
+--- a/fastboot/device/commands.cpp
++++ b/fastboot/device/commands.cpp
+@@ -16,12 +16,15 @@
+ 
+ #include "commands.h"
+ 
++#include <fcntl.h>
+ #include <inttypes.h>
+ #include <sys/socket.h>
+ #include <sys/un.h>
++#include <unistd.h>
+ 
+ #include <unordered_set>
+ 
++#include <android-base/file.h>
+ #include <android-base/logging.h>
+ #include <android-base/parseint.h>
+ #include <android-base/properties.h>
+@@ -51,7 +54,9 @@ static constexpr bool kEnableFetch = true;
+ static constexpr bool kEnableFetch = false;
+ #endif
+ 
++using android::fs_mgr::LpMetadata;
+ using android::fs_mgr::MetadataBuilder;
++using android::fs_mgr::ReadMetadata;
+ using ::android::hardware::hidl_string;
+ using ::android::hardware::boot::V1_0::BoolResult;
+ using ::android::hardware::boot::V1_0::CommandResult;
+@@ -237,7 +242,36 @@ bool EraseHandler(FastbootDevice* device, const std::vector<std::string>& args)
+     return device->WriteStatus(FastbootResult::FAIL, "Erasing failed");
+ }
+ 
++static bool RetrofitDisable(FastbootDevice* device) {
++    auto path = FindPhysicalPartition(fs_mgr_get_super_partition_name(0));
++    if (!path) {
++        return device->WriteFail("Cannot find the super partition");
++    }
++    std::unique_ptr<LpMetadata> metadata = ReadMetadata(path->c_str(), 0);
++    if (!metadata) {
++        return device->WriteFail("The super partition holds no LP metadata");
++    }
++    uint64_t end = LP_PARTITION_RESERVED_BYTES + LP_METADATA_GEOMETRY_SIZE * 2 +
++                   uint64_t(metadata->geometry.metadata_max_size) *
++                           metadata->geometry.metadata_slot_count * 2;
++    android::base::unique_fd fd(open(path->c_str(), O_WRONLY | O_CLOEXEC));
++    if (fd < 0) {
++        return device->WriteFail("Cannot open " + *path);
++    }
++    std::vector<char> zeroes(end - LP_PARTITION_RESERVED_BYTES, 0);
++    if (!android::base::WriteFullyAtOffset(fd, zeroes.data(), zeroes.size(),
++                                           LP_PARTITION_RESERVED_BYTES) ||
++        fsync(fd) < 0) {
++        return device->WriteFail("Cannot erase the LP metadata");
++    }
++    return device->WriteOkay("LP metadata erased, flash the static system, vendor and odm images");
++}
++
+ bool OemCmdHandler(FastbootDevice* device, const std::vector<std::string>& args) {
++    if (args[0] == "oem retrofit-disable") {
++        return RetrofitDisable(device);
++    }
++
+     auto fastboot_hal = device->fastboot_hal();
+     if (!fastboot_hal) {
+         return device->WriteStatus(FastbootResult::FAIL, "Unable to open fastboot HAL");
+diff --git a/fastboot/device/variables.cpp b/fastboot/device/variables.cpp
+index dd9d049..0fb0442 100644
+--- a/fastboot/device/variables.cpp
++++ b/fastboot/device/variables.cpp
+@@ -497,7 +497,7 @@ bool GetVendorFingerprint(FastbootDevice* /* device */, const std::vector<std::s
+ 
+ bool GetDynamicPartition(FastbootDevice* /* device */, const std::vector<std::string>& /* args */,
+                          std::string* message) {
+-    *message = android::base::GetProperty("ro.boot.dynamic_partitions", "");
++    *message = SuperMetadataPresent() ? "true" : "false";
+     return true;
+ }
+ 
+-- 
+2.34.1
+

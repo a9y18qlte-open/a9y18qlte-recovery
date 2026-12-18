@@ -1,0 +1,82 @@
+From 8402913a56d19110d44a467ce8efd6c0084681f0 Mon Sep 17 00:00:00 2001
+From: James Nguyen <tienthong2004@gmail.com>
+Date: Fri, 18 Dec 2026 21:46:15 +0700
+Subject: [PATCH] a9y18qlte: Follow the retrofit layout from its LP metadata
+
+Treat the super partition as present only when it holds LP metadata,
+leave the mapping to lpmap when it has mapped the partitions, skip the
+raw super backup entry when super is spread over several devices, and
+reboot to recovery when a zip switches the layout.
+---
+ partitionmanager.cpp      |  7 ++++++-
+ twrpinstall/twinstall.cpp | 25 ++++++++++++++++++++++++-
+ 2 files changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index bac7b60..29e3725 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -4714,10 +4714,14 @@ std::string TWPartitionManager::Get_Super_Partition() {
+ 
+ void TWPartitionManager::Setup_Super_Devices() {
+ 	std::string superPart = Get_Super_Partition();
++	if (access("/dev/block/mapper/system", F_OK) == 0)
++		return;
+ 	android::fs_mgr::CreateLogicalPartitions(superPart);
+ }
+ 
+ void TWPartitionManager::Setup_Super_Partition() {
++	if (Get_Super_Partition() != "/dev/block/by-name/super")
++		return;
+ 	TWPartition* superPartition = new TWPartition();
+ 	std::string superPart = Get_Super_Partition();
+ 
+@@ -4753,7 +4757,8 @@ void TWPartitionManager::Setup_Super_Partition() {
+ }
+ 
+ bool TWPartitionManager::Get_Super_Status() {
+-	return access(Get_Super_Partition().c_str(), F_OK) == 0;
++	std::string superPart = Get_Super_Partition();
++	return access(superPart.c_str(), F_OK) == 0 && android::fs_mgr::ReadMetadata(superPart, 0) != nullptr;
+ }
+ 
+ bool TWPartitionManager::Recreate_Logs_Dir() {
+diff --git a/twrpinstall/twinstall.cpp b/twrpinstall/twinstall.cpp
+index 3691a2f..560ac05 100755
+--- a/twrpinstall/twinstall.cpp
++++ b/twrpinstall/twinstall.cpp
+@@ -282,7 +282,30 @@ static int Run_Update_Binary(const char *path, int* wipe_cache, zip_type ztype)
+ 	return INSTALL_SUCCESS;
+ }
+ 
+-int TWinstall_zip(const char *path, int *wipe_cache, bool check_for_digest)
++static void Retrofit_Check_Layout_Change() {
++	std::string state;
++	if (!TWFunc::Path_Exists("/system/bin/retrofit-setup.sh"))
++		return;
++	TWFunc::Exec_Cmd("/system/bin/sh /system/bin/retrofit-setup.sh check", state, false);
++	while (!state.empty() && (state.back() == '\n' || state.back() == ' '))
++		state.pop_back();
++	if (state.find("changed") != 0)
++		return;
++	gui_print_color("warning", "\nThe partition layout changed (%s).\nRebooting to recovery in 5 seconds to load it...\n", state.c_str());
++	sleep(5);
++	sync();
++	TWFunc::tw_reboot(rb_recovery);
++}
++
++static int TWinstall_zip_internal(const char *path, int *wipe_cache, bool check_for_digest);
++
++int TWinstall_zip(const char *path, int *wipe_cache, bool check_for_digest) {
++	int ret = TWinstall_zip_internal(path, wipe_cache, check_for_digest);
++	Retrofit_Check_Layout_Change();
++	return ret;
++}
++
++static int TWinstall_zip_internal(const char *path, int *wipe_cache, bool check_for_digest)
+ {
+   int ret_val, zip_verify = 1, unmount_system = 1, reflashtwrp = 0, unmount_vendor = 1;
+   bool run_rom_scripts = false;
+-- 
+2.34.1
+

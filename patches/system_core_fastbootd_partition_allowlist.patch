@@ -1,12 +1,28 @@
+From 6cfacce9ab5cd9568d35c67174787ec6e669365f Mon Sep 17 00:00:00 2001
+From: James Nguyen <tienthong2004@gmail.com>
+Date: Fri, 18 Dec 2026 21:45:13 +0700
+Subject: [PATCH 2/3] fastbootd: Limit the partitions fastbootd can write
+
+Flash and erase only boot, recovery, userdata, cache and vbmeta, plus
+the partitions that hold the system: the logical partitions when the
+super partition holds LP metadata, the physical system, vendor and odm
+partitions when it does not. The layout is read on every command, so a
+switch between the two applies without a reboot.
+---
+ fastboot/device/commands.cpp |  6 ++++++
+ fastboot/device/utility.cpp  | 19 +++++++++++++++++++
+ fastboot/device/utility.h    |  3 +++
+ 3 files changed, 28 insertions(+)
+
 diff --git a/fastboot/device/commands.cpp b/fastboot/device/commands.cpp
-index 980f20a..946b1b2 100644
+index 980f20a..1f1fe15 100644
 --- a/fastboot/device/commands.cpp
 +++ b/fastboot/device/commands.cpp
 @@ -208,6 +208,9 @@ bool EraseHandler(FastbootDevice* device, const std::vector<std::string>& args)
      }
  
      const auto& partition_name = args[1];
-+    if (!IsPartitionWritable(partition_name)) {
++    if (!IsPartitionWritable(device, partition_name)) {
 +        return device->WriteFail("Partition " + partition_name + " is not writable");
 +    }
      if (IsProtectedPartitionDuringMerge(device, partition_name)) {
@@ -16,14 +32,14 @@ index 980f20a..946b1b2 100644
      }
  
      const auto& partition_name = args[1];
-+    if (!IsPartitionWritable(partition_name)) {
++    if (!IsPartitionWritable(device, partition_name)) {
 +        return device->WriteFail("Partition " + partition_name + " is not writable");
 +    }
      if (IsProtectedPartitionDuringMerge(device, partition_name)) {
          auto message = "Cannot flash " + partition_name + " while a snapshot update is in progress";
          return device->WriteFail(message);
 diff --git a/fastboot/device/utility.cpp b/fastboot/device/utility.cpp
-index cc0f0aa..1881a7e 100644
+index cc0f0aa..b61bf36 100644
 --- a/fastboot/device/utility.cpp
 +++ b/fastboot/device/utility.cpp
 @@ -17,6 +17,7 @@
@@ -34,31 +50,45 @@ index cc0f0aa..1881a7e 100644
  #include <sys/stat.h>
  #include <sys/types.h>
  #include <unistd.h>
-@@ -77,6 +78,14 @@ bool OpenLogicalPartition(FastbootDevice* device, const std::string& partition_n
+@@ -77,6 +78,24 @@ bool OpenLogicalPartition(FastbootDevice* device, const std::string& partition_n
  
  }  // namespace
  
-+bool IsPartitionWritable(const std::string& name) {
-+    const auto allowed = android::base::Split(
-+            android::base::GetProperty("fastbootd.writable",
-+                                       "boot,recovery,system,vendor,odm,userdata,cache,vbmeta"),
-+            ",");
-+    return std::find(allowed.begin(), allowed.end(), name) != allowed.end();
++bool SuperMetadataPresent() {
++    auto path = FindPhysicalPartition(fs_mgr_get_super_partition_name(0));
++    return path && ReadMetadata(path->c_str(), 0) != nullptr;
++}
++
++bool IsPartitionWritable(FastbootDevice* device, const std::string& name) {
++    static const std::vector<std::string> kAlways = {"boot", "recovery", "userdata", "cache",
++                                                     "vbmeta"};
++    static const std::vector<std::string> kStatic = {"system", "vendor", "odm"};
++    if (std::find(kAlways.begin(), kAlways.end(), name) != kAlways.end()) {
++        return true;
++    }
++    if (SuperMetadataPresent()) {
++        return LogicalPartitionExists(device, name);
++    }
++    return std::find(kStatic.begin(), kStatic.end(), name) != kStatic.end();
 +}
 +
  bool OpenPartition(FastbootDevice* device, const std::string& name, PartitionHandle* handle,
                     bool read) {
      // We prioritize logical partitions over physical ones, and do this
 diff --git a/fastboot/device/utility.h b/fastboot/device/utility.h
-index c2646d7..bc4fbde 100644
+index c2646d7..1ea5c52 100644
 --- a/fastboot/device/utility.h
 +++ b/fastboot/device/utility.h
-@@ -80,6 +80,8 @@ bool LogicalPartitionExists(FastbootDevice* device, const std::string& name,
+@@ -80,6 +80,9 @@ bool LogicalPartitionExists(FastbootDevice* device, const std::string& name,
  bool OpenPartition(FastbootDevice* device, const std::string& name, PartitionHandle* handle,
                     bool read = false);
  
-+bool IsPartitionWritable(const std::string& name);
++bool SuperMetadataPresent();
++bool IsPartitionWritable(FastbootDevice* device, const std::string& name);
 +
  bool GetSlotNumber(const std::string& slot, android::hardware::boot::V1_0::Slot* number);
  std::vector<std::string> ListPartitions(FastbootDevice* device);
  bool GetDeviceLockStatus();
+-- 
+2.34.1
+
