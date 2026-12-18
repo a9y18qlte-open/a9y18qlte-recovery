@@ -1,7 +1,7 @@
-From 7eb85d870593bf4ce140ba19880b76d91b8cbfdd Mon Sep 17 00:00:00 2001
+From c108bde0f68ad8ec80a62cdd6ebacc8aac415219 Mon Sep 17 00:00:00 2001
 From: James Nguyen <tienthong2004@gmail.com>
 Date: Fri, 18 Dec 2026 21:45:26 +0700
-Subject: [PATCH 3/3] fastbootd: Report the live retrofit layout and add oem
+Subject: [PATCH] fastbootd: Report the live retrofit layout and add oem
  retrofit-disable
 
 getvar dynamic-partition reads the LP metadata on the super partition
@@ -9,12 +9,12 @@ instead of a property set at boot, so it follows a switch made with
 update-super. oem retrofit-disable erases the LP metadata to go back to
 the static layout.
 ---
- fastboot/device/commands.cpp  | 34 ++++++++++++++++++++++++++++++++++
+ fastboot/device/commands.cpp  | 33 +++++++++++++++++++++++++++++++++
  fastboot/device/variables.cpp |  2 +-
- 2 files changed, 35 insertions(+), 1 deletion(-)
+ 2 files changed, 34 insertions(+), 1 deletion(-)
 
 diff --git a/fastboot/device/commands.cpp b/fastboot/device/commands.cpp
-index 1f1fe15..0aa21f1 100644
+index 1f1fe15..d127efd 100644
 --- a/fastboot/device/commands.cpp
 +++ b/fastboot/device/commands.cpp
 @@ -16,12 +16,15 @@
@@ -43,7 +43,7 @@ index 1f1fe15..0aa21f1 100644
  using ::android::hardware::hidl_string;
  using ::android::hardware::boot::V1_0::BoolResult;
  using ::android::hardware::boot::V1_0::CommandResult;
-@@ -237,7 +242,36 @@ bool EraseHandler(FastbootDevice* device, const std::vector<std::string>& args)
+@@ -237,7 +242,35 @@ bool EraseHandler(FastbootDevice* device, const std::vector<std::string>& args)
      return device->WriteStatus(FastbootResult::FAIL, "Erasing failed");
  }
  
@@ -64,9 +64,8 @@ index 1f1fe15..0aa21f1 100644
 +        return device->WriteFail("Cannot open " + *path);
 +    }
 +    std::vector<char> zeroes(end - LP_PARTITION_RESERVED_BYTES, 0);
-+    if (!android::base::WriteFullyAtOffset(fd, zeroes.data(), zeroes.size(),
-+                                           LP_PARTITION_RESERVED_BYTES) ||
-+        fsync(fd) < 0) {
++    if (lseek(fd.get(), LP_PARTITION_RESERVED_BYTES, SEEK_SET) < 0 ||
++        !android::base::WriteFully(fd.get(), zeroes.data(), zeroes.size()) || fsync(fd.get()) < 0) {
 +        return device->WriteFail("Cannot erase the LP metadata");
 +    }
 +    return device->WriteOkay("LP metadata erased, flash the static system, vendor and odm images");
